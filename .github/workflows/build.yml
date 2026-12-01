@@ -1,0 +1,48 @@
+name: Build IOmusic APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack project if it was uploaded as a zip
+        run: |
+          if [ ! -f settings.gradle.kts ] && [ -f IOmusic.zip ]; then
+            unzip -q IOmusic.zip -d _p
+            cp -a _p/IOmusic/. .
+          fi
+          ls
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Create signing key
+        run: |
+          keytool -genkeypair -v -keystore "$RUNNER_TEMP/iomusic.jks" -alias iomusic \
+            -keyalg RSA -keysize 4096 -validity 10000 \
+            -storepass "${{ github.run_id }}Io!music" -keypass "${{ github.run_id }}Io!music" \
+            -dname "CN=IOmusic, O=IOmusic, C=US"
+
+      - name: Build release APK
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/iomusic.jks
+          KS_PASS: ${{ github.run_id }}Io!music
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IOmusic-apk
+          path: app/build/outputs/apk/release/*.apk
